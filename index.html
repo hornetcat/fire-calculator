@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FIRE Monte Carlo Simulator</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #121923;
+      --muted: #8aa0b4;
+      --text: #e7edf3;
+      --accent: #5aa9ff;
+      --danger: #ff6b6b;
+    }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1200px 600px at 10% -10%, #152033 0%, var(--bg) 60%);
+      color: var(--text);
+    }
+    .wrap { display: grid; grid-template-columns: 360px 1fr; gap: 16px; padding: 16px; }
+    @media (max-width: 1000px) { .wrap { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid #1e2a3a; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    .card h2 { margin: 0; padding: 14px 16px; border-bottom: 1px solid #213347; font-size: 15px; color: #bcd0e0; letter-spacing: .2px; }
+    .card .content { padding: 12px 16px 16px 16px; }
+
+    form .row { display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin-bottom: 8px; }
+    form label { font-size: 12px; color: var(--muted); }
+    input[type="number"], select { width: 100%; box-sizing: border-box; background: #0f1620; color: var(--text);
+      border: 1px solid #233144; border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+    input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+    .btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    button { appearance: none; border: 1px solid #2a3b52; background: linear-gradient(180deg, #182333, #121a28); color: var(--text); font-weight: 600;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer; }
+    button.primary { border-color: #2c5ea8; background: linear-gradient(180deg, #1c3561, #152848); }
+    button.danger { border-color: #5a3232; background: linear-gradient(180deg, #3a1d1d, #2a1414); color: #ffd7d7; }
+
+    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    .grid.two { grid-template-columns: 1fr 1fr; }
+    @media (max-width: 1200px) { .grid.two { grid-template-columns: 1fr; } }
+
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .metric { background: #0f1620; border: 1px solid #1e2a3a; border-radius: 12px; padding: 10px; }
+    .metric .k { font-weight: 700; font-size: 18px; }
+    .metric .v { color: var(--muted); font-size: 12px; }
+
+    canvas { background: #0b0f14; border: 1px solid #1d2a3b; border-radius: 12px; padding: 6px; }
+    .foot { color: var(--muted); font-size: 11px; padding: 12px 16px 16px 16px; }
+    .muted { color: var(--muted); }
+    .sep { height: 1px; background: #203247; margin: 12px 0; }
+    .warn { color: #ffd399; font-size: 12px; }
+    .ok { color: #7fe2aa; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h2>Inputs</h2>
+      <div class="content">
+        <form id="simForm">
+          <div class="row"><label for="initialCapital">Initial Capital</label><input id="initialCapital" type="number" inputmode="decimal" value="100000" /></div>
+          <div class="row"><label for="yearlySaving">Yearly Saving</label><input id="yearlySaving" type="number" inputmode="decimal" value="24000" /></div>
+          <div class="row"><label for="yearsToSimulate">Years to Simulate</label><input id="yearsToSimulate" type="number" inputmode="numeric" value="40" /></div>
+          <div class="row"><label for="retirementStartYear">Withdrawal Start (year offset)</label><input id="retirementStartYear" type="number" inputmode="numeric" value="25" /></div>
+
+          <div class="row"><label for="withdrawalMethod">Withdrawal Method</label>
+            <select id="withdrawalMethod">
+              <option value="swr" selected>SWR % (inflation-adjusted)</option>
+              <option value="target">Target Spending (inflation-adjusted)</option>
+            </select>
+          </div>
+          <div class="row"><label for="swrPct">SWR (%)</label><input id="swrPct" type="number" inputmode="decimal" value="4" /></div>
+          <div class="row"><label for="targetSpending">Target Annual Spending</label><input id="targetSpending" type="number" inputmode="decimal" value="36000" /></div>
+
+          <div class="row"><label for="avgReturnPct">Average Return (%)</label><input id="avgReturnPct" type="number" inputmode="decimal" value="6.5" /></div>
+          <div class="row"><label for="returnStdevPct">Return StdDev (%)</label><input id="returnStdevPct" type="number" inputmode="decimal" value="15" /></div>
+          <div class="row"><label for="inflationPct">Inflation (%)</label><input id="inflationPct" type="number" inputmode="decimal" value="2" /></div>
+          <div class="row"><label for="feeDragPct">Fee/Tax Drag (%)</label><input id="feeDragPct" type="number" inputmode="decimal" value="0.3" /></div>
+          <div class="row"><label for="savingGrowthPct">Saving Growth (%)</label><input id="savingGrowthPct" type="number" inputmode="decimal" value="0" /></div>
+
+          <div class="sep"></div>
+          <div class="row"><label for="unexpectedProbPct">Unexpected Cost: Event Prob/Year (%)</label><input id="unexpectedProbPct" type="number" inputmode="decimal" value="20" /></div>
+          <div class="row"><label for="unexpectedMean">Unexpected Cost: Mean per Event</label><input id="unexpectedMean" type="number" inputmode="decimal" value="2000" /></div>
+          <div class="row"><label for="unexpectedStdev">Unexpected Cost: Stdev per Event</label><input id="unexpectedStdev" type="number" inputmode="decimal" value="1000" /></div>
+
+          <div class="sep"></div>
+          <div class="row"><label for="numSimulations">Monte Carlo: Simulations</label><input id="numSimulations" type="number" inputmode="numeric" value="1000" /></div>
+
+          <div class="btns">
+            <button type="button" class="primary" id="runAverage">Run Average</button>
+            <button type="button" id="runMonteCarlo">Run Monte Carlo</button>
+            <button type="button" id="reset">Reset</button>
+          </div>
+        </form>
+        <div class="foot muted">Percent values are annual (e.g., 6.5 = 6.5%). Saving/Spending are annual. Contributions/returns are simulated monthly. SWR spending is based on the portfolio value at the start of the withdrawal phase and then indexed by inflation yearly.</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Average Case (deterministic)</h2>
+        <div class="content">
+          <div class="metrics" id="avgMetrics"></div>
+          <canvas id="avgChart" height="220"></canvas>
+          <div class="btns"><button type="button" id="downloadAvgCsv">Download CSV</button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Monte Carlo</h2>
+        <div class="content">
+          <div class="metrics" id="mcMetrics"></div>
+          <canvas id="mcChart" height="260"></canvas>
+          <div class="btns"><button type="button" id="downloadMcCsv">Download Percentiles CSV</button></div>
+          <div class="foot warn">Monte Carlo shows distributional outcomes and max drawdown stats. Failure = capital hits 0 before the horizon.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * @typedef {Object} SimulationConfig
+     * @property {number} initialCapital - starting portfolio value
+     * @property {number} yearlySaving - annual contribution amount
+     * @property {number} yearsToSimulate - total horizon in years
+     * @property {number} retirementStartYear - year offset when withdrawals begin
+     * @property {"swr"|"target"} withdrawalMethod - SWR vs fixed target spending
+     * @property {number} swrPct - percent per year, if SWR
+     * @property {number} targetAnnualSpending - only used when withdrawalMethod === "target"
+     * @property {number} avgReturnPct - annual arithmetic average nominal return (before fees)
+     * @property {number} returnStdevPct - annual standard deviation of returns
+     * @property {number} inflationPct - annual inflation
+     * @property {number} feeDragPct - annual fee/tax drag to subtract from returns
+     * @property {number} savingGrowthPct - annual growth of contributions
+     * @property {number} unexpectedProbPct - probability per year of a cost event
+     * @property {number} unexpectedMean - mean cost per event
+     * @property {number} unexpectedStdev - standard deviation of cost per event
+     * @property {number} numSimulations - N paths in Monte Carlo
+     */
+
+    /** @param {number} pct */
+    const pctToDec = (pct) => pct / 100;
+
+    /** Normal(0,1) via Box-Muller */
+    function randn() {
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    /** Clamp to >= 0 */
+    const nonNegative = (x) => (x < 0 ? 0 : x);
+
+    /** Format number to compact currency */
+    const fmt = (x) => x.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+    /** @param {number} rAnn */
+    function annualToMonthlyReturn(rAnn) {
+      // Convert annual arithmetic return to equivalent monthly rate
+      return Math.pow(1 + rAnn, 1/12) - 1;
+    }
+
+    /** @param {number} sigmaAnn */
+    function annualToMonthlyVol(sigmaAnn) {
+      return sigmaAnn / Math.sqrt(12);
+    }
+
+    /** @param {SimulationConfig} cfg */
+    function simulateDeterministic(cfg) {
+      const months = Math.max(1, Math.round(cfg.yearsToSimulate * 12));
+      const retirementStartMonth = Math.max(0, Math.round(cfg.retirementStartYear * 12));
+
+      const rMonthly = annualToMonthlyReturn(pctToDec(cfg.avgReturnPct) - pctToDec(cfg.feeDragPct));
+      const inflationMonthly = annualToMonthlyReturn(pctToDec(cfg.inflationPct));
+      const savingGrowthMonthly = annualToMonthlyReturn(pctToDec(cfg.savingGrowthPct));
+
+      /** @type {number[]} */
+      const capital = new Array(months + 1).fill(0);
+      capital[0] = cfg.initialCapital;
+      let peak = capital[0];
+      let maxDrawdown = 0;
+
+      let contributionMonthly = cfg.yearlySaving / 12;
+
+      let spendingMonthly = 0;
+      let baseWithdrawalMonthly = 0;
+
+      for (let m = 0; m < months; m++) {
+        // At retirement start, set withdrawal base
+        if (m === retirementStartMonth) {
+          if (cfg.withdrawalMethod === "swr") {
+            const swr = pctToDec(cfg.swrPct);
+            baseWithdrawalMonthly = (capital[m] * swr) / 12;
+            spendingMonthly = baseWithdrawalMonthly;
+          } else {
+            spendingMonthly = cfg.targetAnnualSpending / 12;
+          }
+        }
+
+        // Index spending for inflation once per 12 months after retirement starts
+        if (m > retirementStartMonth && (m - retirementStartMonth) % 12 === 0) {
+          spendingMonthly *= (1 + inflationMonthly) ** 12; // exactly one year
+        }
+
+        // Apply contributions before growth while accumulating; apply withdrawals after retirement
+        let newCapital = capital[m];
+        if (m < retirementStartMonth) {
+          newCapital += contributionMonthly;
+          contributionMonthly *= (1 + savingGrowthMonthly);
+        } else {
+          newCapital -= spendingMonthly;
+          newCapital = nonNegative(newCapital);
+        }
+
+        // Unexpected cost (deterministic: expected value using yearly prob)
+        const expectedEventsPerMonth = (1 - Math.pow(1 - pctToDec(cfg.unexpectedProbPct), 1/12));
+        const expectedCostThisMonth = expectedEventsPerMonth * cfg.unexpectedMean; // ignore stdev in avg case
+        newCapital = nonNegative(newCapital - expectedCostThisMonth);
+
+        // Grow by average monthly return
+        newCapital *= (1 + rMonthly);
+
+        capital[m + 1] = newCapital;
+        if (newCapital > peak) peak = newCapital;
+        const dd = peak > 0 ? (peak - newCapital) / peak : 0;
+        if (dd > maxDrawdown) maxDrawdown = dd;
+      }
+
+      return { capital, maxDrawdown, months };
+    }
+
+    /**
+     * Monte Carlo simulation (monthly steps, lognormal returns)
+     * @param {SimulationConfig} cfg
+     */
+    function simulateMonteCarlo(cfg) {
+      const months = Math.max(1, Math.round(cfg.yearsToSimulate * 12));
+      const retirementStartMonth = Math.max(0, Math.round(cfg.retirementStartYear * 12));
+
+      const rMonthly = annualToMonthlyReturn(pctToDec(cfg.avgReturnPct) - pctToDec(cfg.feeDragPct));
+      const sigmaMonthly = annualToMonthlyVol(pctToDec(cfg.returnStdevPct));
+      const inflationMonthly = annualToMonthlyReturn(pctToDec(cfg.inflationPct));
+      const savingGrowthMonthly = annualToMonthlyReturn(pctToDec(cfg.savingGrowthPct));
+
+      // Convert arithmetic rMonthly and sigmaMonthly to lognormal parameters
+      // For small r and sigma, using arithmetic monthly step with N(r, sigma) is acceptable.
+      // We will model simple arithmetic monthly return ~ Normal(rMonthly, sigmaMonthly).
+
+      const pMonth = 1 - Math.pow(1 - pctToDec(cfg.unexpectedProbPct), 1/12);
+
+      /** @type {number[][]} */
+      const paths = new Array(cfg.numSimulations);
+      /** @type {number[]} */
+      const maxDrawdowns = new Array(cfg.numSimulations);
+      /** @type {boolean[]} */
+      const failed = new Array(cfg.numSimulations);
+
+      for (let s = 0; s < cfg.numSimulations; s++) {
+        const cap = new Array(months + 1).fill(0);
+        cap[0] = cfg.initialCapital;
+        let peak = cap[0];
+        let mdd = 0;
+
+        let contributionMonthly = cfg.yearlySaving / 12;
+        let spendingMonthly = 0;
+        let baseWithdrawalMonthly = 0;
+
+        for (let m = 0; m < months; m++) {
+          if (m === retirementStartMonth) {
+            if (cfg.withdrawalMethod === "swr") {
+              const swr = pctToDec(cfg.swrPct);
+              baseWithdrawalMonthly = (cap[m] * swr) / 12;
+              spendingMonthly = baseWithdrawalMonthly;
+            } else {
+              spendingMonthly = cfg.targetAnnualSpending / 12;
+            }
+          }
+          if (m > retirementStartMonth && (m - retirementStartMonth) % 12 === 0) {
+            spendingMonthly *= (1 + inflationMonthly) ** 12;
+          }
+
+          let newCap = cap[m];
+          if (m < retirementStartMonth) {
+            newCap += contributionMonthly;
+            contributionMonthly *= (1 + savingGrowthMonthly);
+          } else {
+            newCap -= spendingMonthly;
+            if (newCap <= 0) { newCap = 0; cap[m + 1] = 0; mdd = 1; failed[s] = true; break; }
+          }
+
+          // Unexpected cost event
+          if (Math.random() < pMonth) {
+            // Normal(mean, stdev), truncated at 0
+            const cost = Math.max(0, cfg.unexpectedMean + cfg.unexpectedStdev * randn());
+            newCap -= cost;
+            if (newCap <= 0) { newCap = 0; cap[m + 1] = 0; mdd = 1; failed[s] = true; break; }
+          }
+
+          // Monthly return shock
+          const shock = rMonthly + sigmaMonthly * randn();
+          newCap *= (1 + shock);
+          if (newCap < 0) newCap = 0;
+
+          cap[m + 1] = newCap;
+          if (newCap > peak) peak = newCap;
+          const dd = peak > 0 ? (peak - newCap) / peak : 0;
+          if (dd > mdd) mdd = dd;
+        }
+
+        // If path finished (not early-broken), ensure last state present
+        if (cap.length < months + 1) cap.length = months + 1;
+        paths[s] = cap;
+        maxDrawdowns[s] = mdd;
+        if (failed[s] !== true) failed[s] = false;
+      }
+
+      // Percentiles per month
+      /** @type {number[]} */
+      const p5 = new Array(months + 1);
+      /** @type {number[]} */
+      const p50 = new Array(months + 1);
+      /** @type {number[]} */
+      const p95 = new Array(months + 1);
+
+      for (let m = 0; m <= months; m++) {
+        const arr = new Array(cfg.numSimulations);
+        for (let s = 0; s < cfg.numSimulations; s++) arr[s] = paths[s][m] ?? 0;
+        arr.sort((a, b) => a - b);
+        const idx = (q) => {
+          const pos = (arr.length - 1) * q; const base = Math.floor(pos); const rest = pos - base;
+          if (arr[base + 1] !== undefined) return arr[base] * (1 - rest) + arr[base + 1] * rest; else return arr[base];
+        };
+        p5[m] = idx(0.05);
+        p50[m] = idx(0.50);
+        p95[m] = idx(0.95);
+      }
+
+      const failures = failed.filter(Boolean).length;
+      const failureRate = failures / cfg.numSimulations;
+
+      // Max drawdown stats
+      const mddSorted = [...maxDrawdowns].sort((a,b)=>a-b);
+      const mddPct = (q) => {
+        const pos = (mddSorted.length - 1) * q; const base = Math.floor(pos); const rest = pos - base;
+        if (mddSorted[base + 1] !== undefined) return mddSorted[base] * (1 - rest) + mddSorted[base + 1] * rest; else return mddSorted[base];
+      };
+
+      return { paths, p5, p50, p95, failureRate, maxDrawdownP50: mddPct(0.5), maxDrawdownP95: mddPct(0.95) };
+    }
+
+    // UI glue
+    const els = {
+      initialCapital: /** @type {HTMLInputElement} */ (document.getElementById('initialCapital')),
+      yearlySaving: /** @type {HTMLInputElement} */ (document.getElementById('yearlySaving')),
+      yearsToSimulate: /** @type {HTMLInputElement} */ (document.getElementById('yearsToSimulate')),
+      retirementStartYear: /** @type {HTMLInputElement} */ (document.getElementById('retirementStartYear')),
+      withdrawalMethod: /** @type {HTMLSelectElement} */ (document.getElementById('withdrawalMethod')),
+      swrPct: /** @type {HTMLInputElement} */ (document.getElementById('swrPct')),
+      targetSpending: /** @type {HTMLInputElement} */ (document.getElementById('targetSpending')),
+      avgReturnPct: /** @type {HTMLInputElement} */ (document.getElementById('avgReturnPct')),
+      returnStdevPct: /** @type {HTMLInputElement} */ (document.getElementById('returnStdevPct')),
+      inflationPct: /** @type {HTMLInputElement} */ (document.getElementById('inflationPct')),
+      feeDragPct: /** @type {HTMLInputElement} */ (document.getElementById('feeDragPct')),
+      savingGrowthPct: /** @type {HTMLInputElement} */ (document.getElementById('savingGrowthPct')),
+      unexpectedProbPct: /** @type {HTMLInputElement} */ (document.getElementById('unexpectedProbPct')),
+      unexpectedMean: /** @type {HTMLInputElement} */ (document.getElementById('unexpectedMean')),
+      unexpectedStdev: /** @type {HTMLInputElement} */ (document.getElementById('unexpectedStdev')),
+      numSimulations: /** @type {HTMLInputElement} */ (document.getElementById('numSimulations')),
+      avgMetrics: document.getElementById('avgMetrics'),
+      mcMetrics: document.getElementById('mcMetrics'),
+      runAverage: document.getElementById('runAverage'),
+      runMonteCarlo: document.getElementById('runMonteCarlo'),
+      reset: document.getElementById('reset'),
+      downloadAvgCsv: document.getElementById('downloadAvgCsv'),
+      downloadMcCsv: document.getElementById('downloadMcCsv'),
+      avgChart: /** @type {HTMLCanvasElement} */ (document.getElementById('avgChart')),
+      mcChart: /** @type {HTMLCanvasElement} */ (document.getElementById('mcChart')),
+    };
+
+    // --- Persistence (LocalStorage) ---
+    const STORAGE_KEY = 'fire_monte_carlo_inputs_v1';
+    let _suspendSave = false;
+
+    function applyConfigFromObject(cfg) {
+      if (!cfg || typeof cfg !== 'object') return;
+      if (cfg.initialCapital != null) els.initialCapital.value = String(cfg.initialCapital);
+      if (cfg.yearlySaving != null) els.yearlySaving.value = String(cfg.yearlySaving);
+      if (cfg.yearsToSimulate != null) els.yearsToSimulate.value = String(cfg.yearsToSimulate);
+      if (cfg.retirementStartYear != null) els.retirementStartYear.value = String(cfg.retirementStartYear);
+      if (cfg.withdrawalMethod === 'target' || cfg.withdrawalMethod === 'swr') els.withdrawalMethod.value = cfg.withdrawalMethod;
+      if (cfg.swrPct != null) els.swrPct.value = String(cfg.swrPct);
+      if (cfg.targetAnnualSpending != null) els.targetSpending.value = String(cfg.targetAnnualSpending);
+      if (cfg.avgReturnPct != null) els.avgReturnPct.value = String(cfg.avgReturnPct);
+      if (cfg.returnStdevPct != null) els.returnStdevPct.value = String(cfg.returnStdevPct);
+      if (cfg.inflationPct != null) els.inflationPct.value = String(cfg.inflationPct);
+      if (cfg.feeDragPct != null) els.feeDragPct.value = String(cfg.feeDragPct);
+      if (cfg.savingGrowthPct != null) els.savingGrowthPct.value = String(cfg.savingGrowthPct);
+      if (cfg.unexpectedProbPct != null) els.unexpectedProbPct.value = String(cfg.unexpectedProbPct);
+      if (cfg.unexpectedMean != null) els.unexpectedMean.value = String(cfg.unexpectedMean);
+      if (cfg.unexpectedStdev != null) els.unexpectedStdev.value = String(cfg.unexpectedStdev);
+      if (cfg.numSimulations != null) els.numSimulations.value = String(cfg.numSimulations);
+    }
+
+    function saveInputsToStorage() {
+      if (_suspendSave) return;
+      const cfg = readConfig();
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (_) {}
+    }
+
+    function loadInputsFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const cfg = JSON.parse(raw);
+        applyConfigFromObject(cfg);
+      } catch (_) {}
+    }
+
+    const simForm = document.getElementById('simForm');
+    if (simForm) {
+      simForm.addEventListener('input', () => { saveInputsToStorage(); });
+      simForm.addEventListener('change', () => { saveInputsToStorage(); });
+    }
+
+    function readConfig() {
+      /** @type {SimulationConfig} */
+      const cfg = {
+        initialCapital: Number(els.initialCapital.value || 0),
+        yearlySaving: Number(els.yearlySaving.value || 0),
+        yearsToSimulate: Number(els.yearsToSimulate.value || 0),
+        retirementStartYear: Number(els.retirementStartYear.value || 0),
+        withdrawalMethod: els.withdrawalMethod.value === 'target' ? 'target' : 'swr',
+        swrPct: Number(els.swrPct.value || 0),
+        targetAnnualSpending: Number(els.targetSpending.value || 0),
+        avgReturnPct: Number(els.avgReturnPct.value || 0),
+        returnStdevPct: Number(els.returnStdevPct.value || 0),
+        inflationPct: Number(els.inflationPct.value || 0),
+        feeDragPct: Number(els.feeDragPct.value || 0),
+        savingGrowthPct: Number(els.savingGrowthPct.value || 0),
+        unexpectedProbPct: Number(els.unexpectedProbPct.value || 0),
+        unexpectedMean: Number(els.unexpectedMean.value || 0),
+        unexpectedStdev: Number(els.unexpectedStdev.value || 0),
+        numSimulations: Math.max(1, Math.floor(Number(els.numSimulations.value || 0)))
+      };
+      return cfg;
+    }
+
+    /** @type {Chart | null} */
+    let avgChart = null;
+    /** @type {Chart | null} */
+    let mcChart = null;
+
+    function renderAvgChart(labels, series) {
+      if (avgChart) avgChart.destroy();
+      const ctx = els.avgChart.getContext('2d');
+      avgChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{ label: 'Capital', data: series, borderWidth: 2, tension: 0.15, pointRadius: 0 }]
+        },
+        options: {
+          plugins: { legend: { labels: { color: '#cfe2f0' } } },
+          scales: {
+            x: { ticks: { color: '#a9bfd3' }, grid: { color: '#203247' } },
+            y: { ticks: { color: '#a9bfd3' }, grid: { color: '#203247' } }
+          }
+        }
+      });
+    }
+
+    function renderMcChart(labels, p5, p50, p95) {
+      if (mcChart) mcChart.destroy();
+      const ctx = els.mcChart.getContext('2d');
+      mcChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: 'P5', data: p5, borderWidth: 1.5, borderDash: [4,3], tension: 0.15, pointRadius: 0 },
+            { label: 'Median', data: p50, borderWidth: 2, tension: 0.15, pointRadius: 0 },
+            { label: 'P95', data: p95, borderWidth: 1.5, borderDash: [4,3], tension: 0.15, pointRadius: 0 },
+          ]
+        },
+        options: {
+          plugins: { legend: { labels: { color: '#cfe2f0' } } },
+          scales: {
+            x: { ticks: { color: '#a9bfd3' }, grid: { color: '#203247' } },
+            y: { ticks: { color: '#a9bfd3' }, grid: { color: '#203247' } }
+          }
+        }
+      });
+    }
+
+    function setAvgMetrics({ capital, maxDrawdown }) {
+      const end = capital[capital.length - 1];
+      const peak = Math.max(...capital);
+      const ddPct = maxDrawdown * 100;
+      els.avgMetrics.innerHTML = `
+        <div class="metric"><div class="k">$${fmt(end)}</div><div class="v">Ending Capital</div></div>
+        <div class="metric"><div class="k">$${fmt(peak)}</div><div class="v">Peak Capital</div></div>
+        <div class="metric"><div class="k">${ddPct.toFixed(1)}%</div><div class="v">Max Drawdown</div></div>
+      `;
+    }
+
+    function setMcMetrics({ failureRate, maxDrawdownP50, maxDrawdownP95 }, lastMedian) {
+      els.mcMetrics.innerHTML = `
+        <div class="metric"><div class="k">${(failureRate*100).toFixed(1)}%</div><div class="v">Failure Probability</div></div>
+        <div class="metric"><div class="k">$${fmt(lastMedian)}</div><div class="v">Median Ending Capital</div></div>
+        <div class="metric"><div class="k">${(maxDrawdownP50*100).toFixed(1)}%</div><div class="v">Median Max Drawdown</div></div>
+        <div class="metric"><div class="k">${(maxDrawdownP95*100).toFixed(1)}%</div><div class="v">95th %-ile Max Drawdown</div></div>
+      `;
+    }
+
+    function toCsv(filename, rows) {
+      const csv = rows.map(r => r.map(x => typeof x === 'number' ? x : '"' + String(x).replaceAll('"','""') + '"').join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+    }
+
+    // Wire buttons
+    els.runAverage.addEventListener('click', () => {
+      /** @type {SimulationConfig} */ const cfg = readConfig();
+      const res = simulateDeterministic(cfg);
+      const labels = Array.from({ length: res.months + 1 }, (_, i) => (i % 12 === 0 ? `Y${i/12|0}` : ''));
+      renderAvgChart(labels, res.capital);
+      setAvgMetrics(res);
+      window._avgLast = res; // stash for CSV
+    });
+
+    els.runMonteCarlo.addEventListener('click', () => {
+      /** @type {SimulationConfig} */ const cfg = readConfig();
+      const res = simulateMonteCarlo(cfg);
+      const months = Math.round(cfg.yearsToSimulate * 12);
+      const labels = Array.from({ length: months + 1 }, (_, i) => (i % 12 === 0 ? `Y${i/12|0}` : ''));
+      renderMcChart(labels, res.p5, res.p50, res.p95);
+      setMcMetrics(res, res.p50[res.p50.length - 1]);
+      window._mcLast = { labels, p5: res.p5, p50: res.p50, p95: res.p95 };
+    });
+
+    els.reset.addEventListener('click', () => {
+      if (avgChart) { avgChart.destroy(); avgChart = null; }
+      if (mcChart) { mcChart.destroy(); mcChart = null; }
+      els.avgMetrics.innerHTML = '';
+      els.mcMetrics.innerHTML = '';
+
+      _suspendSave = true;
+      if (simForm) simForm.reset();
+      try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+      setTimeout(() => { _suspendSave = false; syncVisibility(); }, 0);
+    });
+
+    els.downloadAvgCsv.addEventListener('click', () => {
+      const res = window._avgLast; if (!res) return;
+      const rows = [["Month","Capital"]];
+      for (let i = 0; i < res.capital.length; i++) rows.push([i, res.capital[i]]);
+      toCsv('average_path.csv', rows);
+    });
+
+    els.downloadMcCsv.addEventListener('click', () => {
+      const res = window._mcLast; if (!res) return;
+      const rows = [["Month","P5","P50","P95"]];
+      for (let i = 0; i < res.labels.length; i++) rows.push([i, res.p5[i], res.p50[i], res.p95[i]]);
+      toCsv('monte_carlo_percentiles.csv', rows);
+    });
+
+    // Small UX: toggle SWR/Target visibility
+    const syncVisibility = () => {
+      const isSWR = els.withdrawalMethod.value === 'swr';
+      els.swrPct.parentElement.style.display = isSWR ? 'grid' : 'none';
+      els.targetSpending.parentElement.style.display = isSWR ? 'none' : 'grid';
+    };
+    els.withdrawalMethod.addEventListener('change', syncVisibility);
+    // Load inputs from localStorage on startup
+    loadInputsFromStorage();
+    syncVisibility();
+  </script>
+</body>
+</html>
